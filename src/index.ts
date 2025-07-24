@@ -1,22 +1,18 @@
 #!/usr/bin/env node
 
-import express, { Request, Response } from "express";
-import { Server } from "@modelcontextprotocol/sdk/server/index.js";
+import express, { Request, Response } from 'express';
+import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import {
   CallToolRequestSchema,
   ListToolsRequestSchema,
   Tool,
   McpError,
   ErrorCode,
-} from "@modelcontextprotocol/sdk/types.js";
-import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
-import {
-  getToolsFromOpenApi,
-  McpToolDefinition,
-  GetToolsOptions,
-} from "openapi-mcp-generator";
-import dotenv from "dotenv";
-import got, { OptionsInit as GotOptionsInit, Method } from "got";
+} from '@modelcontextprotocol/sdk/types.js';
+import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
+import { getToolsFromOpenApi, McpToolDefinition, GetToolsOptions } from 'openapi-mcp-generator';
+import dotenv from 'dotenv';
+import got, { OptionsInit as GotOptionsInit, Method } from 'got';
 
 dotenv.config();
 
@@ -24,7 +20,7 @@ const baseServerUrl = process.env.BASE_SERVER_URL;
 const openapiPath = process.env.OPENAPI_PATH;
 
 if (!baseServerUrl || !openapiPath) {
-  console.error("BASE_SERVER_URL and OPENAPI_PATH must be set");
+  console.error('BASE_SERVER_URL and OPENAPI_PATH must be set');
   process.exit(1);
 }
 
@@ -39,8 +35,8 @@ class OpenAPIClient {
   constructor() {
     this.server = new Server(
       {
-        name: "openapi-mcp",
-        version: "0.1.0",
+        name: 'openapi-mcp',
+        version: '0.1.0',
       },
       {
         capabilities: {
@@ -48,7 +44,7 @@ class OpenAPIClient {
           tools: {},
           prompts: {},
         },
-      }
+      },
     );
 
     this.setupHandlers();
@@ -57,10 +53,10 @@ class OpenAPIClient {
 
   private setupErrorHandling(): void {
     this.server.onerror = (error) => {
-      console.error("[MCP Error]", error);
+      console.error('[MCP Error]', error);
     };
 
-    process.on("SIGINT", async () => {
+    process.on('SIGINT', async () => {
       await this.server.close();
       process.exit(0);
     });
@@ -79,10 +75,7 @@ class OpenAPIClient {
       try {
         const tool = this.tools.find((t) => t.name === request.params.name);
         if (!tool) {
-          throw new McpError(
-            ErrorCode.InvalidRequest,
-            `Tool ${request.params.name} not found`
-          );
+          throw new McpError(ErrorCode.InvalidRequest, `Tool ${request.params.name} not found`);
         }
 
         const args = request.params.arguments ?? {};
@@ -93,22 +86,19 @@ class OpenAPIClient {
         let path = tool.pathTemplate as string;
         (tool.parameters as any[]).forEach((param: any) => {
           switch (param.in) {
-            case "path":
+            case 'path':
               //replace the path with the args, matched `{param.name}` or ':id'
-              path = path.replace(
-                `{${param.name}}`,
-                args[param.name] as string
-              );
+              path = path.replace(`{${param.name}}`, args[param.name] as string);
               path = path.replace(`:${param.name}`, args[param.name] as string);
               break;
-            case "query":
+            case 'query':
               searchParams[param.name] = args[param.name] as string;
               break;
-            case "header":
+            case 'header':
               headers[param.name] = args[param.name] as string;
               break;
             default:
-              console.error("Unknown parameter type:", param.in);
+              console.error('Unknown parameter type:', param.in);
               break;
           }
         });
@@ -121,23 +111,19 @@ class OpenAPIClient {
           jsonBody,
         });
 
-        const resultText =
-          typeof result === "object" ? JSON.stringify(result, null, 2) : result;
+        const resultText = typeof result === 'object' ? JSON.stringify(result, null, 2) : result;
 
         return {
           content: [
             {
-              type: "text",
+              type: 'text',
               text: resultText,
             },
           ],
         };
       } catch (error: any) {
         console.error(`Error executing tool ${request.params.name}:`, error);
-        throw new McpError(
-          ErrorCode.InternalError,
-          `Failed to execute tool: ${error.message}`
-        );
+        throw new McpError(ErrorCode.InternalError, `Failed to execute tool: ${error.message}`);
       }
     });
   }
@@ -173,7 +159,7 @@ class OpenAPIClient {
               headers,
               searchParams,
             };
-            if (method !== "get") {
+            if (method !== 'get') {
               gotOptions.json = jsonBody;
             }
             const response = await got(url, gotOptions);
@@ -181,15 +167,12 @@ class OpenAPIClient {
             return (response as any).body;
           } catch (error: any) {
             console.error(`HTTP request failed for ${tool.name}:`, error);
-            throw new McpError(
-              ErrorCode.InternalError,
-              `HTTP request failed: ${error.message}`
-            );
+            throw new McpError(ErrorCode.InternalError, `HTTP request failed: ${error.message}`);
           }
         },
       })) as OpenAPITool[];
     } catch (error) {
-      console.error("Error loading tools from OpenAPI:", error);
+      console.error('Error loading tools from OpenAPI:', error);
       throw error;
     }
   }
@@ -199,38 +182,38 @@ class OpenAPIClient {
     const app = express();
     app.use(express.json());
 
-    app.post("/mcp", async (req: Request, res: Response) => {
+    app.post('/mcp', async (req: Request, res: Response) => {
       // In stateless mode, create a new instance of transport and server for each request
       // to ensure complete isolation. A single instance would cause request ID collisions
       // when multiple clients connect concurrently.
 
       try {
-        const transport: StreamableHTTPServerTransport =
-          new StreamableHTTPServerTransport({
-            sessionIdGenerator: undefined,
-          });
-        res.on("close", () => {
-          console.log("Request closed");
-          transport.close();
-          this.server.close();
+        const client = new OpenAPIClient();
+        const transport: StreamableHTTPServerTransport = new StreamableHTTPServerTransport({
+          sessionIdGenerator: undefined,
         });
-        await this.server.connect(transport);
+        res.on('close', () => {
+          console.log('Request closed');
+          transport.close();
+          client.server.close();
+        });
+        await client.server.connect(transport);
 
         const authHeader = req.headers.authorization;
-        const token = authHeader?.split(" ")[1];
+        const token = authHeader?.split(' ')[1];
         if (!req.body.params) {
           req.body.params = {};
         }
         req.body.params.context = { token };
         await transport.handleRequest(req, res, req.body);
       } catch (error) {
-        console.error("Error handling MCP request:", error);
+        console.error('Error handling MCP request:', error);
         if (!res.headersSent) {
           res.status(500).json({
-            jsonrpc: "2.0",
+            jsonrpc: '2.0',
             error: {
               code: -32603,
-              message: "Internal server error",
+              message: 'Internal server error',
             },
             id: null,
           });
@@ -239,7 +222,7 @@ class OpenAPIClient {
     });
 
     const port = process.env.PORT || 8000;
-    console.error("OpenAPI MCP server running on http, port:", port);
+    console.error('OpenAPI MCP server running on http, port:', port);
     app.listen(port);
     // const transport = new StdioServerTransport();
     // await this.server.connect(transport);
@@ -250,6 +233,6 @@ class OpenAPIClient {
 // Start the server
 const client = new OpenAPIClient();
 client.run().catch((error) => {
-  console.error("Failed to run server:", error);
+  console.error('Failed to run server:', error);
   process.exit(1);
 });
