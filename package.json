@@ -15,7 +15,10 @@
     "watch": "tsc --watch",
     "inspector": "npx @modelcontextprotocol/inspector build/index.js",
     "prepublishOnly": "npm run build",
-    "start": "node build/index.js"
+    "start": "node build/index.js",
+    "format": "pretty-quick --staged",
+    "format.check": "prettier --check .",
+    "format.write": "prettier --write ."
   },
   "keywords": [
     "openapi-mcp",
@@ -37,6 +40,8 @@
   "devDependencies": {
     "@types/express": "^5.0.1",
     "@types/node": "^20.11.24",
+    "prettier": "^3.6.2",
+    "pretty-quick": "^4.2.2",
     "typescript": "^5.3.3"
   }
 }
